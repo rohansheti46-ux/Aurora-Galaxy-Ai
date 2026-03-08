@@ -1,0 +1,10 @@
+{
+  "name": "Aurora AI",
+  "description": "Aurora AI: The Ultimate Multimodal Creative Studio\nA comprehensive, browser-based AI studio designed as a unified interface for next-generation multimodal interactions. It seamlessly blends text chat, image generation/editing, video synthesis, real-time voice interaction, code engineering, and audio synthesis into a single, premium dashboard.\nKey Features:\nUnified Interface: Responsive sidebar navigation with history tracking, project folders, and search.\nVisual Studio: Image generation, inpainting, outpainting, and canvas sketching.\nMotion Studio: Video generation capabilities with prompt engineering.\nLive Voice: Real-time, low-latency voice conversation mode with audio visualization and camera input.\nAudio Lab: Multi-speaker Text-to-Speech, Voice Cloning/Mimicry, and transcription tools.\nProductivity: \"Architect\" mode for building apps, \"Code\" mode for engineering, and \"Social\" post creator.\nCustomization: Deep theming engine (Galaxy, Forest, Custom Gradients), customizable Personas, and model configuration.\nThe UI is modern, glassmorphic, and supports light/dark modes with smooth transitions.",
+  "requestFramePermissions": [
+    "microphone",
+    "camera",
+    "geolocation",
+    "display-capture"
+  ]
+}

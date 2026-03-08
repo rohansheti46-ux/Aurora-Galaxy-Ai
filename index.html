@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <script type="importmap">
+    {
+      "imports": {
+        "react/": "https://aistudiocdn.com/react@^19.2.0/",
+        "react": "https://aistudiocdn.com/react@^19.2.0",
+        "@google/genai": "https://aistudiocdn.com/@google/genai@^1.30.0",
+        "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.0/",
+        "firebase/": "https://aistudiocdn.com/firebase@^12.6.0/"
+      }
+    }
+    </script>
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="description" content="Aurora AI is the ultimate multimodal creative studio. Seamlessly blend Chat, Image Generation, Video Synthesis, Live Voice, and Code Engineering in one unified interface powered by Google Gemini." />
+    <title>Aurora AI</title>
+    <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <script>
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['Inter', 'sans-serif'],
+              mono: ['JetBrains Mono', 'monospace'],
+            },
+            animation: {
+              'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+            },
+          }
+        }
+      }
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <style>
+      body, div, nav, header, aside, button, input, textarea {
+        transition-property: background-color, border-color, color, transform, box-shadow;
+        transition-duration: 150ms;
+        transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+      }
+      
+      body {
+        font-family: 'Inter', sans-serif;
+        background-color: #ffffff;
+        color: #000000;
+        overflow-x: hidden;
+      }
+      
+      .dark body {
+        background-color: #000000;
+        color: #ffffff;
+      }
+
+      /* Custom scrollbar */
+      ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: transparent; 
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #d1d5db;
+        border-radius: 10px;
+      }
+      .dark ::-webkit-scrollbar-thumb {
+        background: #374151;
+      }
+      
+      /* Prose Styling Overrides */
+      .prose {
+        max-width: none !important;
+        color: inherit !important;
+        line-height: 1.6 !important;
+      }
+      .prose h1, .prose h2, .prose h3, .prose h4 {
+        color: inherit !important;
+        font-weight: 800 !important;
+        margin-top: 1.5em !important;
+        margin-bottom: 0.5em !important;
+        letter-spacing: -0.025em !important;
+      }
+      .prose h1 { font-size: 2.25rem !important; line-height: 2.5rem !important; }
+      .prose h2 { font-size: 1.875rem !important; line-height: 2.25rem !important; border-bottom: 1px solid rgba(128,128,128,0.2); padding-bottom: 0.5rem; }
+      .prose h3 { font-size: 1.5rem !important; line-height: 2rem !important; }
+      .prose h4 { font-size: 1.25rem !important; line-height: 1.75rem !important; }
+      
+      .prose p { margin-top: 0.75rem !important; margin-bottom: 0.75rem !important; }
+      .prose strong { color: inherit !important; font-weight: 700 !important; }
+      .prose ul { list-style-type: disc !important; padding-left: 1.5rem !important; margin-top: 1rem !important; margin-bottom: 1rem !important; }
+      .prose ol { list-style-type: decimal !important; padding-left: 1.5rem !important; margin-top: 1rem !important; margin-bottom: 1rem !important; }
+      .prose li { margin-top: 0.25rem !important; margin-bottom: 0.25rem !important; }
+      
+      .prose code {
+        background-color: rgba(156, 163, 175, 0.15) !important;
+        padding: 0.2rem 0.4rem !important;
+        border-radius: 0.4rem !important;
+        font-weight: 600 !important;
+        font-family: 'JetBrains Mono', monospace !important;
+        font-size: 0.9em !important;
+        color: inherit !important;
+      }
+      .prose code::before, .prose code::after { content: "" !important; }
+
+      .prose pre {
+        background-color: #121212 !important;
+        border: 1px solid rgba(255,255,255,0.1) !important;
+        margin: 1.5rem 0 !important;
+        border-radius: 1rem !important;
+        padding: 0 !important;
+        box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+      }
+      
+      .prose pre code {
+        background-color: transparent !important;
+        padding: 1.5rem !important;
+        display: block !important;
+        overflow-x: auto !important;
+        font-size: 0.875rem !important;
+        line-height: 1.5 !important;
+        font-weight: 400 !important;
+      }
+
+      .dark .prose pre {
+        background-color: #0a0a0a !important;
+      }
+
+      /* Transitions */
+      .message-bubble {
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+    </style>
+  <link rel="stylesheet" href="/index.css">
+</head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/index.tsx"></script>
+  </body>
+</html>

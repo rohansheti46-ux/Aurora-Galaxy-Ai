@@ -1,0 +1,13 @@
+[
+  {
+    "id": 11,
+    "author": "user",
+    "payload": {
+      "type": "restored",
+      "snapshotTitle": "Loaded app",
+      "done": {}
+    },
+    "createdTimestamp": 1764568530864,
+    "doneTimestamp": 1764568530864
+  }
+]
