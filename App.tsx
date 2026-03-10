@@ -1,6 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom/client';
+import { Analytics } from "@vercel/analytics/react";
 import type { Tab, ChatSession, ImageSession, VideoGeneration, LiveSession, TtsSession, GeneralSession, TranscribeSession, ThreeDSession, AppSettings, Project, AllInOneSession, AnalyzeSession, ThinkingSession, QuickResponseSession, StudySession, CodeSession, BuildSession, DeviceSession, SpeechToTextSession, VoiceChangerSession, AdventureSession, SocialSession, PromptSession, PodcastSession, CanvasSession, ComparatorSession, QuizSession, AnimateSession, TranslateSession, NewsSession, RecipeSession, DreamSession } from './types';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { PlusIcon } from './components/icons/PlusIcon';
@@ -890,6 +891,7 @@ const App: React.FC = () => {
           {toast.message}
         </div>
       )}
+      <Analytics />
     </div>
   );
 };
