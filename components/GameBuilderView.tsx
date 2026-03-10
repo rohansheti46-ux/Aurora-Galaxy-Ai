@@ -133,7 +133,7 @@ const GameBuilderView: React.FC<GameBuilderViewProps> = ({ session, updateSessio
                 while (!agentDone && loopCount < MAX_LOOPS) {
                     // Pass config object to prompt
                     const response = await generateBuildPlan(userPrompt, currentFiles, currentSteps, {
-                        model: 'gemini-3-pro-preview',
+                        model: 'gemini-3-flash-preview',
                         systemInstruction: "You are an expert Game Developer. Build high-quality, fun browser games using HTML5 Canvas and JavaScript."
                     });
 

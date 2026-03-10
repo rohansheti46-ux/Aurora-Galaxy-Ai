@@ -7,6 +7,7 @@ import { SearchIcon } from './icons/SearchIcon';
 import { ProjectIcon } from './icons/ProjectIcon';
 import HistoryListItem from './HistoryListItem';
 import { isApiKeySet } from '../services/geminiService';
+import { useAuth } from '../context/AuthContext';
 import { AuroraLogo } from './icons/AuroraLogo';
 import { CloseIcon } from './icons/CloseIcon';
 import { DownloadIcon } from './icons/DownloadIcon';
@@ -36,6 +37,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     onNewSession, onSelectSession, onDeleteSession, onUpdateSession, onSettingsClick, onProjectsClick,
     isNewSessionDisabled, settings
 }) => {
+  const { user, logout } = useAuth();
   const [searchTerm, setSearchTerm] = useState('');
 
   const filteredHistory = useMemo(() => {
@@ -177,6 +179,19 @@ const Sidebar: React.FC<SidebarProps> = ({
             
             {/* Bottom Actions */}
              <div className="p-4 border-t border-gray-200 dark:border-gray-900 bg-white dark:bg-black space-y-3">
+                <div className="flex items-center gap-3 px-2 py-1 mb-2">
+                    {user?.photoURL ? (
+                        <img src={user.photoURL} alt={user.displayName || 'User'} className="w-10 h-10 rounded-full border border-gray-200 dark:border-gray-800" referrerPolicy="no-referrer" />
+                    ) : (
+                        <div className="w-10 h-10 rounded-full bg-theme-primary flex items-center justify-center text-white font-bold">
+                            {user?.displayName?.charAt(0) || 'U'}
+                        </div>
+                    )}
+                    <div className="flex flex-col min-w-0">
+                        <span className="text-sm font-bold text-gray-900 dark:text-white truncate">{user?.displayName || 'User'}</span>
+                        <span className="text-[10px] text-gray-500 truncate">{user?.email}</span>
+                    </div>
+                </div>
                 <div className="grid grid-cols-2 gap-2">
                     <button 
                         onClick={handleExportSession} 
@@ -195,6 +210,13 @@ const Sidebar: React.FC<SidebarProps> = ({
                         <span className="text-sm">Settings</span>
                     </button>
                 </div>
+                <button 
+                    onClick={() => logout()}
+                    className="flex items-center justify-center gap-2 w-full p-3 text-red-500 font-bold rounded-xl hover:bg-red-50 dark:hover:bg-red-900/20 transition-all duration-200"
+                >
+                    <LogOutIcon className="w-4 h-4" />
+                    <span className="text-sm">Sign Out</span>
+                </button>
             </div>
         </aside>
     </>

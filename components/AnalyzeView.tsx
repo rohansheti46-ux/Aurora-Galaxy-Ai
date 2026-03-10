@@ -1,7 +1,7 @@
 
 import React, { useState, useRef, useCallback } from 'react';
 import type { AnalyzeSession, Attachment } from '../types';
-import { generateAnalysis, generateTitleForChat, ApiKeyError } from '../services/geminiService';
+import { generateAnalysisStream, generateTitleForChat, ApiKeyError } from '../services/geminiService';
 import { PaperclipIcon } from './icons/PaperclipIcon';
 import { CloseIcon } from './icons/CloseIcon';
 import { AnalyzeIcon } from './icons/AnalyzeIcon';
@@ -102,15 +102,21 @@ const AnalyzeView: React.FC<AnalyzeViewProps> = ({ session, updateSession, showT
     if ((!inputText.trim() && attachments.length === 0) || isLoading) return;
     
     setError(null);
-    updateSession({ status: 'ANALYZING', inputText, attachments });
+    updateSession({ status: 'ANALYZING', inputText, attachments, analysisResult: '' });
 
     try {
-      const result = await generateAnalysis(inputText, attachments);
       const isFirstAnalysis = !session.analysisResult;
+      
+      // Use streaming for faster feedback
+      const stream = generateAnalysisStream(inputText, attachments);
+      for await (const text of stream) {
+        updateSession({ analysisResult: text });
+      }
+
       const dataToUpdate: Partial<AnalyzeSession> = {
-        analysisResult: result,
         status: 'SUCCESS',
       };
+      
       if (isFirstAnalysis) {
         const titleText = inputText || `Analysis of ${attachments[0]?.name}`;
         dataToUpdate.title = await generateTitleForChat(titleText);

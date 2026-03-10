@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import type { TranslateSession, AppSettings } from '../types';
-import { generateChatResponse, generateTitleForChat, ApiKeyError } from '../services/geminiService';
+import { generateChatResponseStream, generateTitleForChat, ApiKeyError } from '../services/geminiService';
 import { TranslateIcon } from './icons/TranslateIcon';
 import { CopyIcon } from './icons/CopyIcon';
 import { TrashIcon } from './icons/TrashIcon';
@@ -35,7 +35,7 @@ const TranslateView: React.FC<TranslateViewProps> = ({ session, updateSession, s
     const handleTranslate = async () => {
         if (!sourceText.trim() || isLoading) return;
         setIsLoading(true);
-        updateSession({ status: 'TRANSLATING', sourceText, sourceLang, targetLang });
+        updateSession({ status: 'TRANSLATING', sourceText, sourceLang, targetLang, translatedText: '' });
 
         try {
             const systemInstruction = `You are a professional translator. 
@@ -43,7 +43,7 @@ const TranslateView: React.FC<TranslateViewProps> = ({ session, updateSession, s
             Maintain the original tone, style, and formatting.
             Output ONLY the translated text. Do not add explanations or quotes.`;
 
-            const response = await generateChatResponse(
+            const stream = generateChatResponseStream(
                 [{ role: 'user', content: sourceText, id: '1' }], 
                 false, false, null, 
                 systemInstruction, 
@@ -52,7 +52,11 @@ const TranslateView: React.FC<TranslateViewProps> = ({ session, updateSession, s
                 'gemini-2.5-flash'
             );
 
-            updateSession({ translatedText: response.text, status: 'SUCCESS' });
+            for await (const chunk of stream) {
+                updateSession({ translatedText: chunk.text });
+            }
+
+            updateSession({ status: 'SUCCESS' });
             
             if (session.title === 'New Translation') {
                 const shortText = sourceText.substring(0, 30) + (sourceText.length > 30 ? '...' : '');

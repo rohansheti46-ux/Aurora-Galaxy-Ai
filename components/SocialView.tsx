@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
 import type { SocialSession } from '../types';
-import { generateSocialPost, generateImage, generateTitleForChat, ApiKeyError } from '../services/geminiService';
+import { generateSocialPostStream, generateImage, generateTitleForChat, ApiKeyError } from '../services/geminiService';
 import { SocialIcon } from './icons/SocialIcon';
 import { CopyIcon } from './icons/CopyIcon';
 import { DownloadIcon } from './icons/DownloadIcon';
@@ -33,17 +33,28 @@ const SocialView: React.FC<SocialViewProps> = ({ session, updateSession, showToa
         updateSession({ status: 'GENERATING', topic, platform, tone, generatedContent: '', generatedImageUrl: null });
 
         try {
-            // 1. Generate Text & Image Prompt
-            const result = await generateSocialPost(topic, platform, tone);
-            updateSession({ generatedContent: result.content });
+            const isFirstPost = session.title === 'New Social Post';
+            
+            // 1. Generate Text (Streaming)
+            const stream = generateSocialPostStream(topic, platform, tone);
+            let finalImagePrompt = '';
 
-            if (session.title === 'New Social Post') {
+            for await (const chunk of stream) {
+                if (chunk.content) {
+                    updateSession({ generatedContent: chunk.content });
+                }
+                if (chunk.isFinal) {
+                    finalImagePrompt = chunk.imagePrompt || '';
+                }
+            }
+
+            if (isFirstPost) {
                 generateTitleForChat(`Post: ${topic}`).then(title => updateSession({ title }));
             }
 
             // 2. Generate Image
-            if (result.imagePrompt) {
-                const images = await generateImage(result.imagePrompt, { 
+            if (finalImagePrompt) {
+                const images = await generateImage(finalImagePrompt, { 
                     aspectRatio: platform === 'instagram' ? '1:1' : '16:9' 
                 });
                 updateSession({ generatedImageUrl: images[0] });

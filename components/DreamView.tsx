@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
 import type { DreamSession } from '../types';
-import { generateImage, interpretDream, generateTitleForChat } from '../services/geminiService';
+import { generateImage, interpretDreamStream, generateTitleForChat } from '../services/geminiService';
 import { DreamIcon } from './icons/DreamIcon';
 
 interface DreamViewProps {
@@ -20,15 +20,21 @@ const DreamView: React.FC<DreamViewProps> = ({ session, updateSession, showToast
         updateSession({ status: 'INTERPRETING', description: input, interpretation: '', imageUrl: null });
 
         try {
-            // Parallel execution for magic feel
-            const [interp, images] = await Promise.all([
-                interpretDream(input),
-                generateImage(`Surreal, dreamlike, artistic interpretation of: ${input}. Ethereal lighting, Salvador Dali style, abstract, mystical.`, { aspectRatio: '16:9' })
-            ]);
+            const isFirstInterpretation = session.title === 'New Dream';
+            
+            // Start image generation in background
+            const imagePromise = generateImage(`Surreal, dreamlike, artistic interpretation of: ${input}. Ethereal lighting, Salvador Dali style, abstract, mystical.`, { aspectRatio: '16:9' });
 
-            updateSession({ interpretation: interp, imageUrl: images[0], status: 'SUCCESS' });
+            // Stream interpretation for immediate feedback
+            const stream = interpretDreamStream(input);
+            for await (const text of stream) {
+                updateSession({ interpretation: text });
+            }
 
-            if (session.title === 'New Dream') {
+            const images = await imagePromise;
+            updateSession({ imageUrl: images[0], status: 'SUCCESS' });
+
+            if (isFirstInterpretation) {
                 generateTitleForChat(`Dream: ${input}`).then(title => updateSession({ title }));
             }
 

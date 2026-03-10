@@ -2,7 +2,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import type { AllInOneSession, AppSettings, AllInOneMessage, Attachment } from '../types';
 import { 
-    generateChatResponse, 
+    generateChatResponseStream, 
     generateImage, 
     editImage,
     generateSpeech, 
@@ -209,8 +209,10 @@ const AllInOneView: React.FC<AllInOneViewProps> = ({ session, updateSession, set
                 result = { resultType: 'tts', audioUrl, content: 'Synthesized successfully.' };
                 break;
             default:
-                const response = await generateChatResponse(currentMessages.map(m => ({ id: m.id, role: m.role, content: m.content, attachments: m.attachments })), true, useMaps, location, systemInstruction, settings.temperature);
-                result = { resultType: 'chat', content: response.text, groundingMetadata: response.groundingMetadata, usage: response.usage };
+                const stream = generateChatResponseStream(currentMessages.map(m => ({ id: m.id, role: m.role, content: m.content, attachments: m.attachments })), true, useMaps, location, systemInstruction, settings.temperature);
+                for await (const chunk of stream) {
+                    updateAssistantMessage({ content: chunk.text, groundingMetadata: chunk.groundingMetadata, usage: chunk.usage, resultType: 'chat' });
+                }
                 break;
         }
 

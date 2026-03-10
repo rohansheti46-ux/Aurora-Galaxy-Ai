@@ -1,7 +1,7 @@
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import type { StudySession, ChatMessage, AppSettings } from '../types';
-import { generateChatResponse, generateTitleForChat, ApiKeyError } from '../services/geminiService';
+import { generateChatResponseStream, generateTitleForChat, ApiKeyError } from '../services/geminiService';
 import { AuroraLogo } from './icons/AuroraLogo';
 import { StudyIcon } from './icons/StudyIcon';
 import { PaperclipIcon } from './icons/PaperclipIcon';
@@ -144,13 +144,20 @@ const StudyView: React.FC<StudyViewProps> = ({ session, updateSession, settings,
 
         try {
             const systemInstruction = buildStudySystemInstruction();
-            const response = await generateChatResponse(newMessages, false, false, null, systemInstruction, settings.temperature);
-            const assistantMessage: ChatMessage = {
-                id: `${Date.now()}-assistant`,
-                role: 'assistant',
-                content: response.text,
-            };
-            updateSession({ messages: [...newMessages, assistantMessage] });
+            const stream = generateChatResponseStream(newMessages, false, false, null, systemInstruction, settings.temperature);
+            
+            const assistantMessageId = `${Date.now()}-assistant`;
+            let assistantContent = '';
+
+            for await (const chunk of stream) {
+                assistantContent = chunk.text;
+                const assistantMessage: ChatMessage = {
+                    id: assistantMessageId,
+                    role: 'assistant',
+                    content: assistantContent,
+                };
+                updateSession({ messages: [...newMessages, assistantMessage] });
+            }
         } catch (error: any) {
             console.error('Error getting study response:', error);
             let content = 'Sorry, I encountered an error. Please try again.';
@@ -195,13 +202,20 @@ const StudyView: React.FC<StudyViewProps> = ({ session, updateSession, settings,
 
         try {
             const systemInstruction = buildStudySystemInstruction();
-            const response = await generateChatResponse(newMessagesHistory, false, false, null, systemInstruction, settings.temperature);
-            const assistantMessage: ChatMessage = {
-                id: `${Date.now()}-assistant`,
-                role: 'assistant',
-                content: response.text,
-            };
-            updateSession({ messages: [...newMessagesHistory, assistantMessage] });
+            const stream = generateChatResponseStream(newMessagesHistory, false, false, null, systemInstruction, settings.temperature);
+            
+            const assistantMessageId = `${Date.now()}-assistant`;
+            let assistantContent = '';
+
+            for await (const chunk of stream) {
+                assistantContent = chunk.text;
+                const assistantMessage: ChatMessage = {
+                    id: assistantMessageId,
+                    role: 'assistant',
+                    content: assistantContent,
+                };
+                updateSession({ messages: [...newMessagesHistory, assistantMessage] });
+            }
         } catch (error: any) {
             console.error('Error getting study response after edit:', error);
             let content = 'Sorry, I encountered an error. Please try again.';

@@ -1,6 +1,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import type { Tab, AppSettings } from '../types';
+import { useAuth } from '../context/AuthContext';
 import { AuroraLogo } from './icons/AuroraLogo';
 import { ChatIcon } from './icons/ChatIcon';
 import { ImageIcon } from './icons/ImageIcon';
@@ -34,6 +35,7 @@ import { TranslateIcon } from './icons/TranslateIcon';
 import { NewsIcon } from './icons/NewsIcon';
 import { RecipeIcon } from './icons/RecipeIcon';
 import { DreamIcon } from './icons/DreamIcon';
+import { LogOutIcon } from './icons/LogOutIcon';
 
 
 interface HeaderProps {
@@ -44,8 +46,11 @@ interface HeaderProps {
 }
 
 const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onMenuClick, settings }) => {
+  const { user, logout } = useAuth();
   const [isMoreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [isUserMenuOpen, setUserMenuOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
+  const userMenuRef = useRef<HTMLDivElement>(null);
   const [visibleCount, setVisibleCount] = useState(2);
   
   const tabs: { id: Tab; icon: React.ReactElement<{ className?: string }>; label: string }[] = [
@@ -106,6 +111,9 @@ const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onMenuClick, s
     const handleClickOutside = (event: MouseEvent) => {
       if (moreMenuRef.current && !moreMenuRef.current.contains(event.target as Node)) {
         setMoreMenuOpen(false);
+      }
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
+        setUserMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -248,6 +256,43 @@ const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onMenuClick, s
                 )}
            </div>
          </nav>
+      </div>
+      <div className="flex items-center gap-2 flex-shrink-0 relative" ref={userMenuRef}>
+          <button 
+            onClick={() => setUserMenuOpen(!isUserMenuOpen)}
+            className="flex items-center gap-2 p-1 pr-3 rounded-full hover:bg-gray-100 dark:hover:bg-gray-900 transition-all active:scale-95 border border-gray-200 dark:border-gray-800"
+          >
+              {user?.photoURL ? (
+                  <img src={user.photoURL} alt={user.displayName || 'User'} className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border-2 border-theme-primary" referrerPolicy="no-referrer" />
+              ) : (
+                  <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-theme-primary flex items-center justify-center text-white font-bold text-sm sm:text-base">
+                      {user?.displayName?.charAt(0) || 'U'}
+                  </div>
+              )}
+              <div className="hidden sm:flex flex-col items-start">
+                  <span className="text-xs font-bold text-gray-900 dark:text-white truncate max-w-[100px]">
+                      {user?.displayName || 'User'}
+                  </span>
+                  <span className="text-[10px] text-gray-500 font-medium">Pro Account</span>
+              </div>
+              <ChevronDownIcon className={`w-3 h-3 text-gray-400 transition-transform ${isUserMenuOpen ? 'rotate-180' : ''}`} />
+          </button>
+
+          {isUserMenuOpen && (
+              <div className="absolute top-full right-0 mt-2 w-56 bg-white dark:bg-black border border-gray-200 dark:border-gray-800 rounded-2xl shadow-2xl z-[70] p-2 overflow-hidden ring-1 ring-black/5 animate-in fade-in slide-in-from-top-2 duration-200">
+                  <div className="p-3 border-b border-gray-100 dark:border-gray-900 mb-1">
+                      <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-1">Signed in as</p>
+                      <p className="text-sm font-bold text-gray-900 dark:text-white truncate">{user?.email}</p>
+                  </div>
+                  <button 
+                    onClick={() => logout()}
+                    className="w-full flex items-center gap-3 p-3 text-left text-sm text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors rounded-xl font-bold"
+                  >
+                      <LogOutIcon className="w-4 h-4" />
+                      <span>Sign Out</span>
+                  </button>
+              </div>
+          )}
       </div>
     </header>
   );

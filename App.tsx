@@ -4,6 +4,8 @@ import ReactDOM from 'react-dom/client';
 import type { Tab, ChatSession, ImageSession, VideoGeneration, LiveSession, TtsSession, GeneralSession, TranscribeSession, ThreeDSession, AppSettings, Project, AllInOneSession, AnalyzeSession, ThinkingSession, QuickResponseSession, StudySession, CodeSession, BuildSession, DeviceSession, SpeechToTextSession, VoiceChangerSession, AdventureSession, SocialSession, PromptSession, PodcastSession, CanvasSession, ComparatorSession, QuizSession, AnimateSession, TranslateSession, NewsSession, RecipeSession, DreamSession } from './types';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { PlusIcon } from './components/icons/PlusIcon';
+import { useAuth } from './context/AuthContext';
+import LoginView from './components/LoginView';
 import Header from './components/Header';
 import Sidebar from './components/Sidebar';
 import ChatView from './components/ChatView';
@@ -51,6 +53,7 @@ function getContrastColor(hex: string): string {
 }
 
 const App: React.FC = () => {
+  const { user, loading: authLoading } = useAuth();
   const [activeTab, setActiveTab] = useState<Tab>('all-in-one');
   const [isSidebarOpen, setSidebarOpen] = useState(false);
   const [isSettingsOpen, setSettingsOpen] = useState(false);
@@ -416,7 +419,7 @@ const App: React.FC = () => {
         'prompt': { fn: setPromptHistory, val: { ...newSessionBase, icon: '✨', title: 'Prompt Opt', originalPrompt: '', optimizedPrompt: '', strategy: 'detailed', status: 'IDLE' }, activeFn: setActivePromptId },
         'podcast': { fn: setPodcastHistory, val: { ...newSessionBase, icon: '🎙️', title: 'New Podcast', topic: '', script: [], audioUrl: null, status: 'IDLE' }, activeFn: setActivePodcastId },
         'canvas': { fn: setCanvasHistory, val: { ...newSessionBase, icon: '🎨', title: 'New Canvas', canvasData: null, status: 'IDLE' }, activeFn: setActiveCanvasId },
-        'comparator': { fn: setComparatorHistory, val: { ...newSessionBase, icon: '⚖️', title: 'New Comparison', turns: [], modelLeft: 'gemini-2.5-flash', modelRight: 'gemini-3-pro-preview', status: 'IDLE' }, activeFn: setActiveComparatorId },
+        'comparator': { fn: setComparatorHistory, val: { ...newSessionBase, icon: '⚖️', title: 'New Comparison', turns: [], modelLeft: 'gemini-2.5-flash', modelRight: 'gemini-3-flash-preview', status: 'IDLE' }, activeFn: setActiveComparatorId },
         'quiz': { fn: setQuizHistory, val: { ...newSessionBase, icon: '📝', title: 'New Quiz', topic: '', difficulty: 'Medium', questions: [], userAnswers: [], currentQuestionIndex: 0, score: 0, status: 'IDLE' }, activeFn: setActiveQuizId },
         'animate': { fn: setAnimateHistory, val: { ...newSessionBase, icon: '🎞️', title: 'New Animation', frames: [], fps: 5, onionSkin: true, status: 'IDLE' }, activeFn: setActiveAnimateId },
         'translate': { fn: setTranslateHistory, val: { ...newSessionBase, icon: '🌐', title: 'New Translation', sourceText: '', translatedText: '', sourceLang: 'Detect Language', targetLang: 'English', status: 'IDLE' }, activeFn: setActiveTranslateId },
@@ -523,6 +526,18 @@ const App: React.FC = () => {
 
   const [isSessionUnlocked, setIsSessionUnlocked] = useState(false);
   useEffect(() => { setIsSessionUnlocked(false); }, [activeSession?.id]);
+
+  if (authLoading) {
+      return (
+          <div className="flex items-center justify-center min-h-screen bg-black">
+              <div className="w-12 h-12 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
+          </div>
+      );
+  }
+
+  if (!user) {
+      return <LoginView />;
+  }
 
   const renderContent = () => {
     if (!activeSession) {

@@ -10,14 +10,14 @@ export class ApiKeyError extends Error {
 }
 
 export function isApiKeySet(): boolean {
-    return !!process.env.API_KEY;
+    return !!process.env.GEMINI_API_KEY;
 }
 
 export function getGenAIClient() {
-    const apiKey = process.env.API_KEY;
+    const apiKey = process.env.GEMINI_API_KEY;
 
     if (!apiKey) {
-        throw new ApiKeyError("Google Gemini API key is missing. Please ensure VITE_GEMINI_API_KEY is set in your environment.");
+        throw new ApiKeyError("Google Gemini API key is missing. Please ensure GEMINI_API_KEY is set in your environment.");
     }
     return new GoogleGenAI({ apiKey });
 }
@@ -127,7 +127,7 @@ export async function generateAiTheme(description: string): Promise<{ from: stri
 
 export async function generateLogoShape(prompt: string): Promise<string> {
     const ai = getGenAIClient();
-    if (!ai) return '{}';
+    if (!ai) return '';
     const response = await ai.models.generateContent({
         model: 'gemini-3-flash-preview',
         contents: `Generate a minimalist SVG path for: "${prompt}". Output JSON {"path": string}. Viewbox 24x24.`,
@@ -141,7 +141,8 @@ export async function generateLogoShape(prompt: string): Promise<string> {
             }
         }
     });
-    return JSON.parse(cleanJson(response.text || '{}'));
+    const result = JSON.parse(cleanJson(response.text || '{}'));
+    return result.path || '';
 }
 
 export async function getTaskIntent(prompt: string): Promise<'image' | 'tts' | 'code' | 'chat'> {
@@ -192,8 +193,10 @@ export async function generateChatResponse(
     if (!model) {
         if (useMaps) {
             model = 'gemini-2.5-flash'; 
-        } else if (mode === 'code' || useSearch) {
-            model = 'gemini-3-pro-preview';
+        } else if (mode === 'code') {
+            model = 'gemini-3-flash-preview';
+        } else if (useSearch) {
+            model = 'gemini-3-flash-preview'; // Flash is faster for search too
         } else {
             model = 'gemini-3-flash-preview';
         }
@@ -238,6 +241,10 @@ export async function generateChatResponse(
         config: config,
     });
 
+    if (!response) {
+        throw new Error("No response received from Gemini API.");
+    }
+
     const usage: TokenUsage | undefined = response.usageMetadata ? {
         promptTokens: response.usageMetadata.promptTokenCount || 0,
         responseTokens: response.usageMetadata.candidatesTokenCount || 0,
@@ -245,6 +252,88 @@ export async function generateChatResponse(
     } : undefined;
 
     return { text: response.text || "No response generated.", groundingMetadata: response.candidates?.[0]?.groundingMetadata, usage };
+}
+
+export async function* generateChatResponseStream(
+    messages: Omit<ChatMessage, 'groundingMetadata' | 'usage'>[], 
+    useSearch: boolean,
+    useMaps: boolean,
+    location: {latitude: number, longitude: number} | null,
+    systemInstruction?: string,
+    temperature: number = 0.7,
+    mode?: 'thinking' | 'quick' | 'code' | 'comparator',
+    specificModel?: string,
+    isOwner: boolean = false
+): AsyncGenerator<{ text: string, groundingMetadata?: any, usage?: TokenUsage, isFinal?: boolean }> {
+    let model = specificModel;
+    if (!model) {
+        if (useMaps) {
+            model = 'gemini-2.5-flash'; 
+        } else if (mode === 'code') {
+            model = 'gemini-3-flash-preview';
+        } else {
+            model = 'gemini-3-flash-preview';
+        }
+    }
+
+    const ai = getGenAIClient();
+    if (!ai) throw new ApiKeyError("No API key available.");
+
+    const contents = messages.map(msg => ({
+        role: msg.role === 'user' ? 'user' : 'model',
+        parts: [
+            ...(msg.attachments || []).map(att => ({ inlineData: { mimeType: att.mimeType, data: att.data } })),
+            { text: msg.content || "" }
+        ]
+    }));
+
+    let finalSystemInstruction = systemInstruction || "You are Aurora.";
+    if (isOwner) finalSystemInstruction += " You are owned by the user.";
+    else if (mode !== 'comparator') finalSystemInstruction += " I am created by Mannan Sahota.";
+    
+    const config: any = {
+        temperature: mode === 'thinking' ? 0.7 : temperature,
+        systemInstruction: finalSystemInstruction,
+        topK: 64,
+        topP: 0.95,
+    };
+
+    if (mode === 'thinking') config.thinkingConfig = { thinkingBudget: 16000 };
+    
+    if (useSearch) config.tools = [{ googleSearch: {} }];
+    if (useMaps && location) {
+        config.tools = [...(config.tools || []), { googleMaps: {} }];
+        config.toolConfig = { retrievalConfig: { latLng: { latitude: location.latitude, longitude: location.longitude } } };
+    }
+
+    const responseStream: any = await ai.models.generateContentStream({
+        model: model,
+        contents: contents,
+        config: config,
+    });
+
+    let fullText = "";
+    for await (const chunk of responseStream) {
+        if (!chunk) continue;
+        const text = chunk.text || "";
+        fullText += text;
+        yield { text: fullText, groundingMetadata: chunk.candidates?.[0]?.groundingMetadata };
+    }
+
+    // Final yield with usage metadata if available
+    const finalResponse = await responseStream.response;
+    if (!finalResponse) {
+        yield { text: fullText, isFinal: true };
+        return;
+    }
+
+    const usage: TokenUsage | undefined = finalResponse.usageMetadata ? {
+        promptTokens: finalResponse.usageMetadata.promptTokenCount || 0,
+        responseTokens: finalResponse.usageMetadata.candidatesTokenCount || 0,
+        totalTokens: finalResponse.usageMetadata.totalTokenCount || 0
+    } : undefined;
+
+    yield { text: fullText, groundingMetadata: finalResponse.candidates?.[0]?.groundingMetadata, usage, isFinal: true };
 }
 
 export async function generateQuiz(topic: string, difficulty: string): Promise<QuizQuestion[]> {
@@ -330,36 +419,27 @@ export async function generateMultiSpeakerSpeech(dialogue: { speaker: string; te
 export async function generateImage(prompt: string, options: any = {}): Promise<string[]> {
     const ai = getGenAIClient();
     if (!ai) throw new ApiKeyError("No API key available.");
-    const model = options.model || 'gemini-2.5-flash-image';
+    const model = 'gemini-2.5-flash-image';
     const aspectRatio = options.aspectRatio || '1:1';
     const count = options.numberOfImages || 1;
 
-    if (model === 'imagen-4.0-generate-001') {
-        const response = await ai.models.generateImages({
-            model: 'imagen-4.0-generate-001',
-            prompt: prompt,
-            config: { numberOfImages: count, aspectRatio: aspectRatio as any, outputMimeType: 'image/jpeg' }
-        });
-        return response.generatedImages.map(img => `data:image/jpeg;base64,${img.image?.imageBytes}`);
-    } else {
-        const results: string[] = [];
-        for (let i = 0; i < count; i++) {
-            const parts: any[] = [{ text: prompt }];
-            if (options.referenceImageUrl) {
-                const match = options.referenceImageUrl.match(/^data:(.+);base64,(.+)$/);
-                if (match) parts.unshift({ inlineData: { mimeType: match[1], data: match[2] } });
-            }
-            const response = await ai.models.generateContent({
-                model: 'gemini-2.5-flash-image',
-                contents: { parts },
-                config: { imageConfig: { aspectRatio } }
-            });
-            for (const part of response.candidates?.[0]?.content?.parts || []) {
-                if (part.inlineData) results.push(`data:${part.inlineData.mimeType || 'image/png'};base64,${part.inlineData.data}`);
-            }
+    const results: string[] = [];
+    for (let i = 0; i < count; i++) {
+        const parts: any[] = [{ text: prompt }];
+        if (options.referenceImageUrl) {
+            const match = options.referenceImageUrl.match(/^data:(.+);base64,(.+)$/);
+            if (match) parts.unshift({ inlineData: { mimeType: match[1], data: match[2] } });
         }
-        return results;
+        const response = await ai.models.generateContent({
+            model: 'gemini-2.5-flash-image',
+            contents: { parts },
+            config: { imageConfig: { aspectRatio } }
+        });
+        for (const part of response.candidates?.[0]?.content?.parts || []) {
+            if (part.inlineData) results.push(`data:${part.inlineData.mimeType || 'image/png'};base64,${part.inlineData.data}`);
+        }
     }
+    return results;
 }
 
 export async function editImage(prompt: string, imageUrls: string[], model: string = 'gemini-2.5-flash-image'): Promise<string> {
@@ -400,11 +480,33 @@ export async function generateAnalysis(inputText: string, attachments: Attachmen
     const parts: any[] = attachments.map(att => ({ inlineData: { mimeType: att.mimeType, data: att.data } }));
     if (inputText) parts.push({ text: inputText });
     const response = await ai.models.generateContent({
-        model: 'gemini-3-pro-preview',
+        model: 'gemini-3-flash-preview',
         contents: { parts },
         config: { systemInstruction: "Analyze content thoroughly." }
     });
     return response.text || "No analysis.";
+}
+
+export async function* generateAnalysisStream(inputText: string, attachments: Attachment[]): AsyncGenerator<string> {
+    const ai = getGenAIClient();
+    if (!ai) {
+        yield "No analysis.";
+        return;
+    }
+    const parts: any[] = attachments.map(att => ({ inlineData: { mimeType: att.mimeType, data: att.data } }));
+    if (inputText) parts.push({ text: inputText });
+    
+    const responseStream = await ai.models.generateContentStream({
+        model: 'gemini-3-flash-preview',
+        contents: { parts },
+        config: { systemInstruction: "Analyze content thoroughly." }
+    });
+
+    let fullText = "";
+    for await (const chunk of responseStream) {
+        fullText += chunk.text || "";
+        yield fullText;
+    }
 }
 
 export async function generateBuildPlan(
@@ -421,7 +523,7 @@ export async function generateBuildPlan(
         useSearch?: boolean;
     } = {}
 ): Promise<any> {
-    const modelName = config.model || 'gemini-3-pro-preview';
+    const modelName = config.model || 'gemini-3-flash-preview';
 
     const ai = getGenAIClient();
     if (!ai) return {};
@@ -481,7 +583,7 @@ export async function generateDevicePlan(command: string, screenBase64?: string)
     const parts: any[] = screenBase64 ? [{ inlineData: { mimeType: 'image/jpeg', data: screenBase64 } }] : [];
     parts.push({ text: `User: ${command}` });
     const response = await ai.models.generateContent({
-        model: 'gemini-3-pro-preview',
+        model: 'gemini-3-flash-preview',
         contents: { parts },
         config: { systemInstruction: "Visual co-pilot. Output plan lines starting with > (action), @ (info), ! (warn), * (success), $ (url)." }
     });
@@ -498,45 +600,99 @@ export async function transcribeAudioFile(base64Audio: string, mimeType: string)
     return response.text || "";
 }
 
-export async function generateAdventureTurn(history: StoryTurn[], action: string, genre: string): Promise<any> {
+export async function* generateAdventureTurnStream(history: StoryTurn[], action: string, genre: string): AsyncGenerator<{ narrative?: string, imagePrompt?: string, choices?: string[], isFinal?: boolean }> {
     const ai = getGenAIClient();
-    if (!ai) return {};
-    const response = await ai.models.generateContent({
+    if (!ai) return;
+
+    const prompt = `You are a Game Master for a ${genre} adventure. 
+    History: ${JSON.stringify(history)}
+    User Action: ${action}
+    
+    First, write the narrative for this turn.
+    Then, at the very end, provide a JSON block with the imagePrompt and choices.
+    
+    Format:
+    [NARRATIVE]
+    (Your story text here)
+    
+    [DATA]
+    {
+      "imagePrompt": "...",
+      "choices": ["...", "...", "..."]
+    }`;
+
+    const responseStream: any = await ai.models.generateContentStream({
         model: 'gemini-3-flash-preview',
-        contents: `Next adventure turn for ${genre}. History: ${JSON.stringify(history)}. Action: ${action}. JSON with narrative, imagePrompt, choices.`,
-        config: {
-            responseMimeType: 'application/json',
-            responseSchema: {
-                type: Type.OBJECT,
-                properties: {
-                    narrative: { type: Type.STRING },
-                    imagePrompt: { type: Type.STRING },
-                    choices: { type: Type.ARRAY, items: { type: Type.STRING } }
-                }
-            }
-        }
+        contents: prompt,
     });
-    return JSON.parse(cleanJson(response.text || '{}'));
+
+    let fullText = "";
+    for await (const chunk of responseStream) {
+        fullText += chunk.text || "";
+        
+        // Extract narrative
+        const narrativeMatch = fullText.match(/\[NARRATIVE\]([\s\S]*?)(?=\[DATA\]|$)/);
+        const narrative = narrativeMatch ? narrativeMatch[1].trim() : "";
+        
+        yield { narrative };
+    }
+
+    // Final extraction
+    const narrativeMatch = fullText.match(/\[NARRATIVE\]([\s\S]*?)(?=\[DATA\]|$)/);
+    const narrative = narrativeMatch ? narrativeMatch[1].trim() : "";
+    
+    const finalResponse = await responseStream.response;
+    if (!finalResponse) return;
+    const dataMatch = finalResponse.text.match(/\[DATA\]([\s\S]*)/);
+    let data = { imagePrompt: "", choices: [] };
+    if (dataMatch) {
+        try {
+            data = JSON.parse(cleanJson(dataMatch[1]));
+        } catch (e) {
+            console.error("Failed to parse adventure data", e);
+        }
+    }
+
+    yield { narrative, imagePrompt: data.imagePrompt, choices: data.choices, isFinal: true };
 }
 
-export async function generateSocialPost(topic: string, platform: string, tone: string): Promise<any> {
+export async function* generateSocialPostStream(topic: string, platform: string, tone: string): AsyncGenerator<{ content?: string, imagePrompt?: string, isFinal?: boolean }> {
     const ai = getGenAIClient();
-    if (!ai) return {};
-    const response = await ai.models.generateContent({
+    if (!ai) return;
+
+    const prompt = `Create a ${platform} post about ${topic} (${tone}). 
+    First, write the post content.
+    Then, at the end, provide a JSON block with the imagePrompt.
+    
+    Format:
+    [CONTENT]
+    (Your post text here)
+    
+    [DATA]
+    { "imagePrompt": "..." }`;
+
+    const responseStream = await ai.models.generateContentStream({
         model: 'gemini-3-flash-preview',
-        contents: `Create ${platform} post about ${topic} (${tone}). JSON with content, imagePrompt.`,
-        config: {
-            responseMimeType: 'application/json',
-            responseSchema: {
-                type: Type.OBJECT,
-                properties: {
-                    content: { type: Type.STRING },
-                    imagePrompt: { type: Type.STRING }
-                }
-            }
-        }
+        contents: prompt,
     });
-    return JSON.parse(cleanJson(response.text || '{}'));
+
+    let fullText = "";
+    for await (const chunk of responseStream) {
+        fullText += chunk.text || "";
+        const contentMatch = fullText.match(/\[CONTENT\]([\s\S]*?)(?=\[DATA\]|$)/);
+        yield { content: contentMatch ? contentMatch[1].trim() : "" };
+    }
+
+    const contentMatch = fullText.match(/\[CONTENT\]([\s\S]*?)(?=\[DATA\]|$)/);
+    const dataMatch = fullText.match(/\[DATA\]([\s\S]*)/);
+    let data = { imagePrompt: "" };
+    if (dataMatch) {
+        try {
+            data = JSON.parse(cleanJson(dataMatch[1]));
+        } catch (e) {}
+    }
+
+    yield { content: contentMatch ? contentMatch[1].trim() : "", imagePrompt: data.imagePrompt, isFinal: true };
 }
 
 export async function optimizePrompt(original: string, strategy: string): Promise<string> {
@@ -548,46 +704,75 @@ export async function optimizePrompt(original: string, strategy: string): Promis
     return response.text || original;
 }
 
-export async function generatePodcastScript(topic: string): Promise<any> {
+export async function* generatePodcastScriptStream(topic: string): AsyncGenerator<{ speaker: string, text: string, isFinal?: boolean }> {
     const ai = getGenAIClient();
-    if (!ai) return [];
-    const response = await ai.models.generateContent({
+    if (!ai) return;
+
+    const prompt = `Podcast script for: ${topic}. 2 hosts (Host 1 and Host 2). 
+    Provide the script line by line.
+    
+    Format:
+    Host 1: (text)
+    Host 2: (text)
+    ...`;
+
+    const responseStream = await ai.models.generateContentStream({
         model: 'gemini-3-flash-preview',
-        contents: `Podcast script for: ${topic}. 2 hosts. JSON array of {speaker, text}.`,
-        config: {
-            responseMimeType: 'application/json',
-            responseSchema: {
-                type: Type.ARRAY,
-                items: {
-                    type: Type.OBJECT,
-                    properties: {
-                        speaker: { type: Type.STRING },
-                        text: { type: Type.STRING }
-                    }
+        contents: prompt,
+    });
+
+    let fullText = "";
+    let lastProcessedIndex = 0;
+
+    for await (const chunk of responseStream) {
+        fullText += chunk.text || "";
+        
+        // Try to extract complete lines
+        const lines = fullText.substring(lastProcessedIndex).split('\n');
+        for (let i = 0; i < lines.length - 1; i++) {
+            const line = lines[i].trim();
+            if (line) {
+                const match = line.match(/^(Host \d+):\s*(.*)/i);
+                if (match) {
+                    yield { speaker: match[1], text: match[2] };
                 }
             }
+            lastProcessedIndex += lines[i].length + 1;
         }
-    });
-    return JSON.parse(cleanJson(response.text || '[]'));
+    }
+
+    // Process remaining text
+    const remaining = fullText.substring(lastProcessedIndex).trim();
+    if (remaining) {
+        const match = remaining.match(/^(Host \d+):\s*(.*)/i);
+        if (match) {
+            yield { speaker: match[1], text: match[2], isFinal: true };
+        }
+    }
 }
 
 export async function generateNews(topic: string): Promise<any> {
     const ai = getGenAIClient();
     if (!ai) return { articles: [] };
     const response = await ai.models.generateContent({
-        model: 'gemini-3-pro-preview',
+        model: 'gemini-3-flash-preview',
         contents: `Search news for: ${topic}. JSON {articles: [{title, summary, source, url, publishedTime}]}.`,
         config: { tools: [{ googleSearch: {} }] }
     });
     return JSON.parse(cleanJson(response.text || '{"articles": []}'));
 }
 
-export async function generateRecipe(dish: string): Promise<Recipe> {
+export async function* generateRecipeStream(dish: string): AsyncGenerator<{ recipe?: Partial<Recipe>, isFinal?: boolean }> {
     const ai = getGenAIClient();
-    if (!ai) return {} as Recipe;
-    const response = await ai.models.generateContent({
+    if (!ai) return;
+
+    const prompt = `Recipe for: ${dish}. 
+    Provide the recipe in a structured format.
+    Return a JSON object with title, description, ingredients (array), instructions (array), calories, time.`;
+
+    const responseStream: any = await ai.models.generateContentStream({
         model: 'gemini-3-flash-preview',
-        contents: `Recipe for: ${dish}. JSON {title, description, ingredients, instructions, calories, time}.`,
+        contents: prompt,
         config: {
             responseMimeType: 'application/json',
             responseSchema: {
@@ -603,7 +788,40 @@ export async function generateRecipe(dish: string): Promise<Recipe> {
             }
         }
     });
-    return JSON.parse(cleanJson(response.text || '{}'));
+
+    let fullText = "";
+    for await (const chunk of responseStream) {
+        fullText += chunk.text || "";
+        try {
+            // Attempt to parse partial JSON (this is tricky, so we might just yield the raw text if it's not valid yet)
+            // For now, let's just yield the accumulated text and let the UI handle it or wait for final.
+            // Actually, streaming JSON is hard without a specialized parser.
+            // Let's just yield the full text so far.
+        } catch (e) {}
+    }
+    
+    const finalResponse = await responseStream.response;
+    const recipe = JSON.parse(cleanJson(finalResponse.text || '{}'));
+    yield { recipe, isFinal: true };
+}
+
+export async function* interpretDreamStream(description: string): AsyncGenerator<string> {
+    const ai = getGenAIClient();
+    if (!ai) {
+        yield "";
+        return;
+    }
+    const responseStream = await ai.models.generateContentStream({
+        model: 'gemini-3-flash-preview',
+        contents: `Interpret dream: ${description}. Markdown output.`,
+        config: { systemInstruction: "Professional interpreter." }
+    });
+
+    let fullText = "";
+    for await (const chunk of responseStream) {
+        fullText += chunk.text || "";
+        yield fullText;
+    }
 }
 
 export async function interpretDream(description: string): Promise<string> {

@@ -64,7 +64,6 @@ const aspectRatios = [
 
 const models = [
     { id: 'gemini-2.5-flash-image', name: 'Nano Banana (Fast)' },
-    { id: 'imagen-4.0-generate-001', name: 'Imagen 4 (Photoreal)' },
 ];
 
 const LoadingSpinner: React.FC<{text: string}> = ({ text }) => (
@@ -482,7 +481,7 @@ const StudioView: React.FC<StudioViewProps> = ({ session, updateSession, showToa
                 )}
 
                 <div className="absolute right-4 bottom-4 flex items-center gap-2">
-                    {!session.referenceImageUrl && selectedModel !== 'imagen-4.0-generate-001' && (
+                    {!session.referenceImageUrl && (
                         <button 
                             onClick={() => refInputRef.current?.click()} 
                             className="p-2 bg-gray-700/50 hover:bg-gray-600 rounded-md text-gray-300 hover:text-white transition-colors" 

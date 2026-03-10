@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import type { AdventureSession, AppSettings, StoryTurn } from '../types';
-import { generateAdventureTurn, generateImage, generateTitleForChat, ApiKeyError } from '../services/geminiService';
+import { generateAdventureTurnStream, generateImage, generateTitleForChat, ApiKeyError } from '../services/geminiService';
 import { AdventureIcon } from './icons/AdventureIcon';
 import { AuroraLogo } from './icons/AuroraLogo';
 
@@ -41,36 +41,57 @@ const AdventureView: React.FC<AdventureViewProps> = ({ session, updateSession, s
         }
 
         try {
-            // 1. Generate Narrative
-            const response = await generateAdventureTurn(session.turns, userAction, genre);
-            
-            const newTurn: StoryTurn = {
-                id: Date.now().toString(),
-                narrative: response.narrative,
-                imagePrompt: response.imagePrompt,
-                choices: response.choices,
+            const newTurnId = Date.now().toString();
+            const initialTurn: StoryTurn = {
+                id: newTurnId,
+                narrative: '',
+                imagePrompt: '',
+                choices: [],
                 userChoice: undefined
             };
             
-            const newTurns = [...session.turns, newTurn];
+            const newTurns = [...session.turns, initialTurn];
             updateSession({ turns: newTurns });
 
+            // 1. Generate Narrative (Streaming)
+            const stream = generateAdventureTurnStream(session.turns, userAction, genre);
+            let finalNarrative = '';
+            let finalImagePrompt = '';
+            let finalChoices: string[] = [];
+
+            for await (const chunk of stream) {
+                if (chunk.narrative) {
+                    finalNarrative = chunk.narrative;
+                    updateSession({
+                        turns: newTurns.map(t => t.id === newTurnId ? { ...t, narrative: finalNarrative } : t)
+                    });
+                }
+                if (chunk.isFinal) {
+                    finalImagePrompt = chunk.imagePrompt || '';
+                    finalChoices = chunk.choices || [];
+                    updateSession({
+                        turns: newTurns.map(t => t.id === newTurnId ? { ...t, imagePrompt: finalImagePrompt, choices: finalChoices } : t)
+                    });
+                }
+            }
+            
             // 2. Generate Title if first turn
             if (session.turns.length === 0) {
                 generateTitleForChat(`Adventure: ${genre}`).then(title => updateSession({ title }));
             }
 
-            // 3. Generate Image (Async, don't block UI too much, but show loading state in the turn)
-            try {
-                const images = await generateImage(response.imagePrompt, { aspectRatio: '16:9' });
-                const imageUrl = images[0];
-                
-                // Update the specific turn with the image
-                updateSession({ 
-                    turns: newTurns.map(t => t.id === newTurn.id ? { ...t, imageUrl } : t)
-                });
-            } catch(e) {
-                console.error("Failed to generate adventure image", e);
+            // 3. Generate Image (Async)
+            if (finalImagePrompt) {
+                try {
+                    const images = await generateImage(finalImagePrompt, { aspectRatio: '16:9' });
+                    const imageUrl = images[0];
+                    
+                    updateSession({ 
+                        turns: [...session.turns, { ...initialTurn, narrative: finalNarrative, imagePrompt: finalImagePrompt, choices: finalChoices, imageUrl }].map(t => t.id === newTurnId ? { ...t, imageUrl } : t)
+                    });
+                } catch(e) {
+                    console.error("Failed to generate adventure image", e);
+                }
             }
 
         } catch (error: any) {

@@ -1,7 +1,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import type { ChatSession, ChatMessage, AppSettings, Attachment } from '../types';
-import { generateChatResponse, generateTitleForChat, ApiKeyError } from '../services/geminiService';
+import { generateChatResponseStream, generateTitleForChat, ApiKeyError } from '../services/geminiService';
 import { AuroraLogo } from './icons/AuroraLogo';
 import { LocationIcon } from './icons/LocationIcon';
 import { PaperclipIcon } from './icons/PaperclipIcon';
@@ -195,15 +195,28 @@ const ChatView: React.FC<ChatViewProps> = ({ session, updateSession, settings, m
 
     try {
       const systemInstruction = settings.systemInstruction + (settings.userName ? `\n\n[System Note: Address the user as "${settings.userName}"]` : '');
-      const response = await generateChatResponse(newMessages, useSearch, useMaps, location, systemInstruction, settings.temperature, mode, undefined, settings.isOwner);
+      
+      const assistantMessageId = `${Date.now()}-assistant`;
       const assistantMessage: ChatMessage = { 
-          id: `${Date.now()}-assistant`,
+          id: assistantMessageId,
           role: 'assistant', 
-          content: response.text,
-          groundingMetadata: response.groundingMetadata,
-          usage: response.usage
+          content: '',
       };
-      updateSession({ messages: [...newMessages, assistantMessage] });
+      
+      const messagesWithPlaceholder = [...newMessages, assistantMessage];
+      updateSession({ messages: messagesWithPlaceholder });
+
+      const stream = generateChatResponseStream(newMessages, useSearch, useMaps, location, systemInstruction, settings.temperature, mode, undefined, settings.isOwner);
+      
+      for await (const chunk of stream) {
+          updateSession(prev => ({
+              messages: prev.messages.map(msg => 
+                  msg.id === assistantMessageId 
+                  ? { ...msg, content: chunk.text, groundingMetadata: chunk.groundingMetadata, usage: chunk.usage } 
+                  : msg
+              )
+          }));
+      }
 
       if (session.messages.length === 0) {
           const title = await generateTitleForChat(input);
@@ -248,15 +261,28 @@ const ChatView: React.FC<ChatViewProps> = ({ session, updateSession, settings, m
 
     try {
       const systemInstruction = settings.systemInstruction + (settings.userName ? `\n\n[System Note: Address the user as "${settings.userName}"]` : '');
-      const response = await generateChatResponse(newMessagesHistory, useSearch, useMaps, location, systemInstruction, settings.temperature, mode, undefined, settings.isOwner);
+      
+      const assistantMessageId = `${Date.now()}-assistant`;
       const assistantMessage: ChatMessage = {
-        id: `${Date.now()}-assistant`,
+        id: assistantMessageId,
         role: 'assistant',
-        content: response.text,
-        groundingMetadata: response.groundingMetadata,
-        usage: response.usage
+        content: '',
       };
-      updateSession({ messages: [...newMessagesHistory, assistantMessage] });
+      
+      const messagesWithPlaceholder = [...newMessagesHistory, assistantMessage];
+      updateSession({ messages: messagesWithPlaceholder });
+
+      const stream = generateChatResponseStream(newMessagesHistory, useSearch, useMaps, location, systemInstruction, settings.temperature, mode, undefined, settings.isOwner);
+      
+      for await (const chunk of stream) {
+          updateSession(prev => ({
+              messages: prev.messages.map(msg => 
+                  msg.id === assistantMessageId 
+                  ? { ...msg, content: chunk.text, groundingMetadata: chunk.groundingMetadata, usage: chunk.usage } 
+                  : msg
+              )
+          }));
+      }
     } catch (error: any) {
       const errorMessage: ChatMessage = { id: `${Date.now()}-error`, role: 'assistant', content: 'Error occurred.' };
       updateSession({ messages: [...newMessagesHistory, errorMessage] });

@@ -1,7 +1,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import type { PodcastSession } from '../types';
-import { generatePodcastScript, generateMultiSpeakerSpeech, generateTitleForChat, ApiKeyError } from '../services/geminiService';
+import { generatePodcastScriptStream, generateMultiSpeakerSpeech, generateTitleForChat, ApiKeyError } from '../services/geminiService';
 import { decode, decodeAudioData, bufferToWave } from '../services/audioUtils';
 import { PodcastIcon } from './icons/PodcastIcon';
 import AudioVisualizer from './AudioVisualizer';
@@ -52,19 +52,24 @@ const PodcastView: React.FC<PodcastViewProps> = ({ session, updateSession, showT
         updateSession({ status: 'GENERATING_SCRIPT', topic, script: [], audioUrl: null });
 
         try {
-            // 1. Generate Script
-            const script = await generatePodcastScript(topic);
-            // Cast the generic script response to the specific type expected by PodcastSession
-            // The service returns strings, but we expect "Host 1" | "Host 2" which the AI is instructed to generate.
-            const typedScript = script as { speaker: 'Host 1' | 'Host 2'; text: string }[];
-            updateSession({ script: typedScript, status: 'GENERATING_AUDIO' });
+            // 1. Generate Script (Streaming)
+            const stream = generatePodcastScriptStream(topic);
+            const scriptLines: { speaker: 'Host 1' | 'Host 2'; text: string }[] = [];
+
+            for await (const line of stream) {
+                const typedLine = { speaker: line.speaker as 'Host 1' | 'Host 2', text: line.text };
+                scriptLines.push(typedLine);
+                updateSession({ script: [...scriptLines] });
+            }
+
+            updateSession({ status: 'GENERATING_AUDIO' });
 
             if (session.title === 'New Podcast') {
                 generateTitleForChat(`Podcast: ${topic}`).then(title => updateSession({ title }));
             }
 
             // 2. Generate Audio
-            const dialogue = typedScript.map(s => ({ speaker: s.speaker, text: s.text }));
+            const dialogue = scriptLines.map(s => ({ speaker: s.speaker, text: s.text }));
             const speakers = [
                 { name: 'Host 1', voice: 'Fenrir' }, // Deep male voice
                 { name: 'Host 2', voice: 'Leda' }    // Clear female voice

@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
 import type { RecipeSession } from '../types';
-import { generateRecipe, generateImage, generateTitleForChat } from '../services/geminiService';
+import { generateRecipeStream, generateImage, generateTitleForChat } from '../services/geminiService';
 import { RecipeIcon } from './icons/RecipeIcon';
 import { DownloadIcon } from './icons/DownloadIcon';
 
@@ -21,17 +21,30 @@ const RecipeView: React.FC<RecipeViewProps> = ({ session, updateSession, showToa
         updateSession({ status: 'GENERATING', dish, recipe: null, imageUrl: null });
 
         try {
-            // 1. Generate Recipe Text
-            const recipe = await generateRecipe(dish);
-            updateSession({ recipe });
+            const isFirstRecipe = session.title === 'New Recipe';
+            
+            // 1. Generate Recipe Text (Streaming)
+            const stream = generateRecipeStream(dish);
+            let finalRecipe: any = null;
 
-            if (session.title === 'New Recipe') {
+            for await (const chunk of stream) {
+                if (chunk.recipe) {
+                    finalRecipe = chunk.recipe;
+                    updateSession({ recipe: finalRecipe as any });
+                }
+            }
+
+            if (isFirstRecipe) {
                 generateTitleForChat(`Recipe: ${dish}`).then(title => updateSession({ title }));
             }
 
             // 2. Generate Image
-            const images = await generateImage(`Professional food photography of ${recipe.title}. Appetizing, restaurant quality, 4k, soft lighting.`, { aspectRatio: '1:1' });
-            updateSession({ imageUrl: images[0], status: 'SUCCESS' });
+            if (finalRecipe && finalRecipe.title) {
+                const images = await generateImage(`Professional food photography of ${finalRecipe.title}. Appetizing, restaurant quality, 4k, soft lighting.`, { aspectRatio: '1:1' });
+                updateSession({ imageUrl: images[0], status: 'SUCCESS' });
+            } else {
+                updateSession({ status: 'SUCCESS' });
+            }
 
         } catch (e: any) {
             console.error("Recipe Error", e);

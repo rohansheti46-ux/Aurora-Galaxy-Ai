@@ -204,7 +204,7 @@ const BuildView: React.FC<BuildViewProps> = ({ session, updateSession, settings,
     useEffect(() => {
         if (session.model === undefined) {
             updateSession({
-                model: 'gemini-3-pro-preview',
+                model: 'gemini-3-flash-preview',
                 temperature: 0.7,
                 topP: 0.95,
                 topK: 64,
@@ -356,7 +356,7 @@ const BuildView: React.FC<BuildViewProps> = ({ session, updateSession, settings,
                     </div>
                     <div>
                         <h2 className="font-bold text-sm text-gray-200">AI Architect</h2>
-                        <p className="text-xs text-gray-500">{session.model || 'Gemini 3 Pro'}</p>
+                        <p className="text-xs text-gray-500">{session.model || 'Gemini 3 Flash'}</p>
                     </div>
                     <div className="ml-auto flex items-center gap-2">
                         <button 
@@ -396,11 +396,10 @@ const BuildView: React.FC<BuildViewProps> = ({ session, updateSession, settings,
                             <div className="space-y-1">
                                 <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Model</label>
                                 <select 
-                                    value={session.model || 'gemini-3-pro-preview'}
+                                    value={session.model || 'gemini-3-flash-preview'}
                                     onChange={(e) => updateSession({ model: e.target.value })}
                                     className="w-full bg-gray-800 border border-gray-700 rounded-lg p-2 text-xs text-gray-200 outline-none"
                                 >
-                                    <option value="gemini-3-pro-preview">Gemini 3 Pro</option>
                                     <option value="gemini-3-flash-preview">Gemini 3 Flash</option>
                                     <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
                                 </select>
